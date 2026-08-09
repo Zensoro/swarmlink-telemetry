@@ -40,6 +40,7 @@ SwarmLink 提供可靠传输底座，本仓库在其上增加"遥测协议层 + 
 | `telemetry/protocol.py` | 消息编解码: `[type][prio][dev_id][seq][ts][payload]` | **新增** |
 | `telemetry/source.py` | 模拟 N 路遥测源（周期遥测 + 随机告警 + 控制指令） | **新增** |
 | `telemetry/gateway.py` | 汇聚端: 解析 + 按优先级交付 + 统计 | **新增** |
+| 高优先通道 | 告警/控制独立 ReliableChannel（与遥测隔离） | 复用 SwarmLink |
 | 传输 | 复用 `protocol.multiplex.ReliableChannel` | 复用 SwarmLink |
 | 弱网 | 复用 `protocol.ge_model.GilbertElliott` | 复用 SwarmLink |
 | 仪表盘 | 复用 `webui.py` | 复用 SwarmLink |
@@ -48,23 +49,29 @@ SwarmLink 提供可靠传输底座，本仓库在其上增加"遥测协议层 + 
 ## 4. 数据流
 
 1. **发送**：TelemetrySource 每秒产生 K 条遥测 + 随机告警/指令 → `protocol.py`
-   封装 → `ReliableChannel.send_message`（按 device_id 各一条通道）
+   封装 → 按优先级进两条 ReliableChannel 通道（高优先：告警/控制；
+   低优先：普通遥测），每条按 device_id 子通道
 2. **信道**：每条通道过独立 GE 模型（不同 seed，模拟不同机的信道差异），
    突发丢包 30-50%
 3. **接收**：ReliableChannel 保证每通道"0 丢/有序"（滑窗+空洞检测+ARQ 重传）→
-   `gateway.py` 解析 → 按优先级立即交付
+   `gateway.py` 解析 → **先交付高优先通道**，再交付低优先
 4. **统计**：完整率 = 收到/发送；乱序率；延迟 p50/p95；
-   **按优先级分开统计**（证明高优先级不丢）
+   **按优先级分开统计**（证明高优先不丢、优先交付）
 5. **展示**：Web 仪表盘实时刷新各路指标
 
 ## 5. 优先级语义（增量价值）
 
-- ReliableChannel 本身对所有消息同等可靠——本仓库在**应用层**加优先级：
-  告警(prio=2)和控制指令(prio=1)即使弱网也必达，普通遥测(prio=0)允许偶发丢弃（省带宽）
-- 实现：高优先级消息用更激进的 ARQ 参数（更短 RTO / 更多重试），
-  或独立高优先通道
-- 量化对比：同信道下，高优先级完整率 100% vs 普通遥测的 ~98%
+- 复用 ReliableChannel 的可靠传输（所有消息都必达），本仓库在**应用层**加优先级：
+  告警(prio=2)和控制指令(prio=1)在弱网下**优先必达**，普通遥测(prio=0)可降级
+- 明确实现方式（二选一，采用"独立通道"）：
+  - **独立通道**（采用）：告警/控制走一个高优先 ReliableChannel，普通遥测走另一个
+    （ReliableChannel 参数相同），接收端优先交付高优先通道。
+    优点：实现简单、隔离清晰、不破坏 ReliableChannel 语义。
+  - ~~更激进 ARQ 参数~~（不采用）：ReliableChannel 参数全局固定，改造复杂。
+- 量化对比：同 GE 信道下，高优先通道完整率 100%、低优先通道 ~98%
   （有差别才有说服力）
+- 注意：ReliableChannel 本身保证每条通道 0 丢。"优先级"体现在**交付顺序**
+  （高优先先交付）与**通道隔离**（告警不被遥测流量影响），而非丢弃消息。
 
 ## 6. 错误处理
 
