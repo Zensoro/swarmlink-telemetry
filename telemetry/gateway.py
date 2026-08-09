@@ -1,5 +1,6 @@
 # telemetry/gateway.py
-"""汇聚网关: 统计完整率/乱序, 按优先级聚合。"""
+"""汇聚网关: 统计完整率/乱序/延迟, 按优先级聚合。"""
+import time
 from collections import defaultdict
 
 
@@ -10,15 +11,21 @@ class GatewayStats:
         self._sent = defaultdict(set)      # (device_id, priority) -> {seq}
         self._received = defaultdict(set)  # (device_id, priority) -> {seq}
         self._recv_order = []              # [(device_id, priority, seq)]
+        self._sent_ts = {}                 # (device_id, priority, seq) -> mono ts
+        self._latencies = []               # 每跳端到端延迟 (秒)
 
     def record_sent(self, device_id, priority, seq):
         key = (device_id, priority)
         self._sent[key].add(seq)
+        self._sent_ts[(device_id, priority, seq)] = time.monotonic()
 
     def record_received(self, device_id, priority, seq):
         key = (device_id, priority)
         self._received[key].add(seq)
         self._recv_order.append((device_id, priority, seq))
+        sent_ts = self._sent_ts.pop((device_id, priority, seq), None)
+        if sent_ts is not None:
+            self._latencies.append(time.monotonic() - sent_ts)
 
     def summary(self):
         total_sent = sum(len(v) for v in self._sent.values())
@@ -38,7 +45,17 @@ class GatewayStats:
             "total_complete_rate": (total_recv / total_sent) if total_sent else 0.0,
             "by_priority": by_priority,
             "disorder_count": self._disorder_count(),
+            "latency_ms_p50": self._percentile(50),
+            "latency_ms_p95": self._percentile(95),
         }
+
+    def _percentile(self, p):
+        """端到端延迟百分位 (最近秩法, 单位 ms)。无数据返回 0.0。"""
+        n = len(self._latencies)
+        if n == 0:
+            return 0.0
+        rank = (p * n + 99) // 100
+        return float(sorted(self._latencies)[rank - 1] * 1000.0)
 
     def _disorder_count(self):
         """同 (device, prio) 内, 收到顺序与 seq 单调递增不符的次数。"""

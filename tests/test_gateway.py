@@ -32,6 +32,20 @@ def test_stats_per_priority():
     assert r["disorder_count"] == 1
 
 
+def test_stats_latency_percentiles():
+    st = GatewayStats()
+    assert st.summary()["latency_ms_p50"] == 0.0
+    assert st.summary()["latency_ms_p95"] == 0.0
+    for seq in range(1, 5):
+        st.record_sent(device_id=1, priority=2, seq=seq)
+        st.record_received(device_id=1, priority=2, seq=seq)
+    r = st.summary()
+    assert "latency_ms_p50" in r and "latency_ms_p95" in r
+    assert r["latency_ms_p50"] >= 0.0
+    assert r["latency_ms_p95"] >= 0.0
+    assert r["latency_ms_p95"] >= r["latency_ms_p50"]
+
+
 # ============================================================
 # 端到端集成测试: GE 30% 突发丢包下告警必达且有序
 # ============================================================

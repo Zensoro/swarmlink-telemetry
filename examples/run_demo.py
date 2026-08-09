@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "vendor", "swar
 from telemetry.source import TelemetrySource
 from telemetry.weaklink import WeakLink
 from telemetry.gateway import GatewayStats
-from telemetry.protocol import decode_message, MsgType, priority_for
+from telemetry.protocol import decode_message
 from protocol.multiplex import ReliableChannel
 from protocol.header import unpack_header, HeaderError
 
@@ -164,6 +164,8 @@ def main():
     print(f"  总完整率: {s['total_complete_rate']*100:.1f}% "
           f"({s['total_received']}/{s['total_sent']}) (收尾兜底后结算)")
     print(f"  乱序: {s['disorder_count']}")
+    print(f"  延迟: p50 {s['latency_ms_p50']:.1f} ms | "
+          f"p95 {s['latency_ms_p95']:.1f} ms")
     for prio, name in [(2, "高(控制)"), (1, "中(告警)"), (0, "低(遥测)")]:
         p = s["by_priority"][prio]
         print(f"  {name}: {p['complete_rate']*100:.1f}% "
