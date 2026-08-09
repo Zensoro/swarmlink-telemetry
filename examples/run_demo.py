@@ -43,7 +43,9 @@ def main():
         def _shadow_send(pkt, _orig=orig_send, _dev=dev):
             try:
                 h = unpack_header(pkt)
-                if not h.is_arq_req():
+                if h.is_arq_req() or h.is_arq_rep():
+                    pass  # 控制/重传包不进 shadow
+                else:
                     shadow[(_dev, h.stream_id, h.frame_id)] = pkt
             except HeaderError:
                 pass
@@ -96,8 +98,12 @@ def main():
                 recv_hi.feed(pkt)
                 recv_lo.feed(pkt)
             for pkt in up.drain():
-                send_hi.handle_arq_request(pkt, client_id=0)
-                send_lo.handle_arq_request(pkt, client_id=0)
+                try:
+                    h = unpack_header(pkt)
+                    chan = send_hi if h.stream_id == 2 else send_lo
+                    chan.handle_arq_request(pkt, client_id=0)
+                except HeaderError:
+                    continue
             send_hi.tick_arq()
             send_lo.tick_arq()
             recv_hi.tick_loss_check()
@@ -119,8 +125,12 @@ def main():
                 recv_hi.feed(pkt)
                 recv_lo.feed(pkt)
             for pkt in up.drain():
-                send_hi.handle_arq_request(pkt, client_id=0)
-                send_lo.handle_arq_request(pkt, client_id=0)
+                try:
+                    h = unpack_header(pkt)
+                    chan = send_hi if h.stream_id == 2 else send_lo
+                    chan.handle_arq_request(pkt, client_id=0)
+                except HeaderError:
+                    continue
             send_hi.tick_arq()
             send_lo.tick_arq()
             recv_hi.tick_loss_check()
@@ -152,7 +162,7 @@ def main():
     s = stats.summary()
     print("\n结果:")
     print(f"  总完整率: {s['total_complete_rate']*100:.1f}% "
-          f"({s['total_received']}/{s['total_sent']})")
+          f"({s['total_received']}/{s['total_sent']}) (收尾兜底后结算)")
     print(f"  乱序: {s['disorder_count']}")
     for prio, name in [(2, "高(控制)"), (1, "中(告警)"), (0, "低(遥测)")]:
         p = s["by_priority"][prio]
