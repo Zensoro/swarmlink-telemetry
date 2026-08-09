@@ -13,11 +13,10 @@ class WeakLink:
     """单向有损链路。send 入队, drain 取走。"""
 
     def __init__(self, loss_rate: float = 0.3, seed: int = 42):
-        self.ge = GilbertElliott(
-            p_gb=0.02, p_bg=0.3, p_g=0.0,
-            p_b=loss_rate,  # 坏态丢包率对齐 loss_rate
-            seed=seed,
-        )
+        # 有效丢包率 = loss_rate, 保留突发特征 (平均突发 ~7 包)
+        p_bg = 1.0 / 7.0
+        p_gb = loss_rate * p_bg / (1 - loss_rate) if loss_rate < 1 else 1.0
+        self.ge = GilbertElliott(p_gb=p_gb, p_bg=p_bg, p_g=0.0, p_b=1.0, seed=seed)
         self.queue = deque()
         self.sent = 0
         self.dropped = 0

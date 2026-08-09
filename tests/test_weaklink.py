@@ -11,6 +11,7 @@ def test_weaklink_ge_burst():
     for _ in range(5000):
         link.send(b"x")
     assert link.dropped > 0
+    assert 0.25 < link.dropped / 5000 < 0.35, "有效丢包应≈loss_rate(30%)"
     assert link.ge.stats()["max_burst"] >= 3, "GE 应产生突发"
 
 
