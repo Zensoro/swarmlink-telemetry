@@ -50,12 +50,10 @@ def test_alarm_delivered_under_ge_loss():
 
     received = []
     recv_chan = ReliableChannel(SESSION, stream_id=2,
-                                on_message=received.append)
+                                on_message=received.append,
+                                send_arq_func=up.send)
     send_chan = ReliableChannel(SESSION, stream_id=2)
     send_chan.set_retransmit_func(down.send)
-    # 接收端 REQ 经 up 发回
-    recv_chan._send_arq = up.send
-    recv_chan._arq_client._send = up.send
 
     # 生成遥测流 (6s 模拟时间), 一次性发送
     src = TelemetrySource(device_id=1, seed=7, alarm_rate=0.5)
