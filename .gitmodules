@@ -1,0 +1,3 @@
+[submodule "vendor/swarmlink"]
+	path = vendor/swarmlink
+	url = https://github.com/Zensoro/swarmlink.git
