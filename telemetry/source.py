@@ -23,7 +23,7 @@ class TelemetrySource:
         self._acc = 0.0
 
     def tick(self, dt: float) -> List[dict]:
-        """推进 dt 秒, 返回 [(msg_type, payload_bytes, encoded_bytes)]"""
+        """推进 dt 秒, 返回该时段要发送的消息列表。每条: {msg_type, seq, raw}"""
         out = []
         self._acc += dt
         while self._acc >= 1.0 / self.telemetry_rate:
