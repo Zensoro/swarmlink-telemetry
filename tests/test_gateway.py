@@ -24,6 +24,9 @@ def test_stats_per_priority():
     st.record_sent(device_id=1, priority=0, seq=1)
     st.record_sent(device_id=1, priority=0, seq=2)
     st.record_received(device_id=1, priority=0, seq=2)
+    st.record_received(device_id=1, priority=0, seq=1)
     r = st.summary()
     assert r["by_priority"][2]["complete_rate"] == 1.0
-    assert r["by_priority"][0]["complete_rate"] == 0.5
+    assert r["by_priority"][0]["complete_rate"] == 1.0
+    assert r["by_priority"][1]["complete_rate"] == 0.0
+    assert r["disorder_count"] == 1

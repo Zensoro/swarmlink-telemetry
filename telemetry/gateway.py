@@ -1,6 +1,5 @@
 # telemetry/gateway.py
-"""汇聚网关: 统计完整率/延迟, 按优先级聚合。"""
-import time
+"""汇聚网关: 统计完整率/乱序, 按优先级聚合。"""
 from collections import defaultdict
 
 
@@ -8,17 +7,17 @@ class GatewayStats:
     """汇聚端统计: 按 device_id × priority 记录发送/接收。"""
 
     def __init__(self):
-        self._sent = {}        # (device_id, priority) -> {seq: send_ts}
-        self._received = {}    # (device_id, priority) -> {seq: recv_ts}
-        self._recv_order = []  # [(device_id, priority, seq)]
+        self._sent = defaultdict(set)      # (device_id, priority) -> {seq}
+        self._received = defaultdict(set)  # (device_id, priority) -> {seq}
+        self._recv_order = []              # [(device_id, priority, seq)]
 
     def record_sent(self, device_id, priority, seq):
         key = (device_id, priority)
-        self._sent.setdefault(key, {})[seq] = time.monotonic()
+        self._sent[key].add(seq)
 
     def record_received(self, device_id, priority, seq):
         key = (device_id, priority)
-        self._received.setdefault(key, {})[seq] = time.monotonic()
+        self._received[key].add(seq)
         self._recv_order.append((device_id, priority, seq))
 
     def summary(self):
@@ -49,6 +48,7 @@ class GatewayStats:
         disorder = 0
         for seqs in seen.values():
             for i in range(1, len(seqs)):
+                # 统计相邻逆序: 当前 seq 小于组内前一个已收到的 seq
                 if seqs[i] < seqs[i - 1]:
                     disorder += 1
         return disorder
